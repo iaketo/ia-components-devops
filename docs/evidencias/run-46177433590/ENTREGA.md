@@ -7,7 +7,7 @@
 | IE1 — Monitoreo y logs | [Capturas reales de Grafana, Prometheus y Loki](azure/CAPTURAS.md); [Kubernetes CI: alertas, logs y recuperación](03-Kubernetes-graficos-logs-y-alertas/EVIDENCIA.md) |
 | IE2 — Orquestación cloud | [Despliegue Azure y registro de pods](azure/README.md); [Kubernetes CI](03-Kubernetes-graficos-logs-y-alertas/EVIDENCIA.md) |
 | IE3 — Dashboards | [Dashboard y métricas de Azure](azure/CAPTURAS.md); [Métricas de Compose CI](02-Graficos-y-metricas-locales/EVIDENCIA.md) |
-| IE4 — Documentación | [Documentación técnica del proyecto](../../evaluacion_3_observabilidad.md); [resumen de la ejecución](README.md). Revisar que la documentación distinga los jobs actuales y ambos entornos. Las justificaciones y reflexiones corresponden al equipo. |
+| IE4 — Documentación | [Documentación técnica del proyecto](../../evaluacion_3_observabilidad.md); [resumen de la ejecución](README.md). Incluye el pipeline y los dos entornos de Kubernetes. |
 | IE5 — Cumplimiento | [Pruebas y seguridad CI](01-Pruebas-y-seguridad/EVIDENCIA.md); [pipeline aprobado y resultados de SonarQube](pipeline/README.md) |
 | IE6 — Bloqueo | [Fallo real de SonarQube en PR #24, causa y corrección](pipeline/README.md) |
 

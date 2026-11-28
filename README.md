@@ -1,5 +1,39 @@
 # GM Components — DevOps, CI/CD y observabilidad (EV2 y EV3)
 
+<!-- EV3-ENTREGA-FINAL -->
+## EV3: entrega y evidencias
+
+- [Sistema en Azure](https://gmcomponents-1cca08c0d2.westus2.cloudapp.azure.com) (acceso con credenciales entregadas por separado).
+- [Ejecución #61 de GitHub Actions](https://github.com/iaketo/ia-components-devops/actions/runs/46177433590).
+- [Evidencias por indicador](docs/evidencias/run-46177433590/ENTREGA.md).
+- [Documentación técnica](docs/evaluacion_3_observabilidad.md).
+
+| Resultado | Valor |
+|---|---|
+| CI/CD #61 | 9 jobs aprobados, job 10 omitido |
+| Cobertura | 94,67% (mínimo 80%) |
+| Azure K3s | 10 pods Running, 2 réplicas de la aplicación |
+| Despliegue Azure | 94 s; health HTTPS OK |
+
+Commit: `ce9ab897dd17ee2e576d99c3b1437c03b99e327b`. La imagen publicada en GHCR se desplegó en Azure con `scripts/deploy_azure.sh`, iniciado manualmente. El clúster kind de CI es temporal; la VM Azure permanece disponible mientras esté encendida.
+
+| Indicador | Peso | Evidencia |
+|---|---:|---|
+| IE1 Monitoreo y logs | 20% | [Grafana, Prometheus y Loki](docs/evidencias/run-46177433590/azure/CAPTURAS.md) |
+| IE2 Orquestación cloud | 20% | [Azure](docs/evidencias/run-46177433590/azure/README.md), [Kubernetes CI](docs/evidencias/run-46177433590/03-Kubernetes-graficos-logs-y-alertas/EVIDENCIA.md) |
+| IE3 Dashboards | 10% | [Métricas](docs/evidencias/run-46177433590/azure/CAPTURAS.md) |
+| IE4 Documentación | 10% | [Arquitectura y procedimiento](docs/evaluacion_3_observabilidad.md) |
+| IE5 Cumplimiento | 20% | [Pruebas y seguridad](docs/evidencias/run-46177433590/01-Pruebas-y-seguridad/EVIDENCIA.md) |
+| IE6 Bloqueo | 20% | [Fallo de SonarQube y corrección](docs/evidencias/run-46177433590/pipeline/README.md) |
+
+![Grafana en Azure](docs/evidencias/run-46177433590/azure/grafana-general.png)
+
+![Pipeline #61](docs/evidencias/run-46177433590/pipeline/pipeline-main-61.png)
+
+Las capturas de Azure son manuales. Los resultados de CI están en los artefactos de Actions.
+<!-- /EV3-ENTREGA-FINAL -->
+
+
 **[ÍNDICE DE EVIDENCIAS EV3 — IE1 a IE6](docs/evidencias/README.md)**
 
 
@@ -103,7 +137,7 @@ El workflow `.github/workflows/ci.yml` corre en pushes y PR hacia `main`/`develo
 | Kubernetes | kind 0.30.0, Kubernetes/kubectl 1.34.0, misma imagen por SHA y dos pods | Fallo de despliegue, readiness o smoke test de cualquier pod |
 | Observabilidad | Prometheus, Grafana, Loki, Alloy y Alertmanager; consultas reales y ensayos controlados de caída/reposición | Telemetría incompleta, alertas no recibidas o recuperación fallida |
 
-El job de despliegue tiene `needs: quality`: no se ejecuta si falla alguna comprobación de calidad/seguridad. No hay `continue-on-error` en esos controles. Un fallo crítico impide construir/desplegar la nueva versión. Las alertas operativas se evalúan en Prometheus y se reciben en Alertmanager dentro del laboratorio Kubernetes.
+El job `build` tiene `needs: quality`: no se ejecuta si falla alguna comprobación de calidad/seguridad. No hay `continue-on-error` en esos controles. Un fallo crítico impide construir/desplegar la nueva versión. Las alertas operativas se evalúan en Prometheus y se reciben en Alertmanager dentro del laboratorio Kubernetes.
 
 Dependabot revisa semanalmente dependencias Python, Docker y GitHub Actions mediante `.github/dependabot.yml`. Su configuración produce propuestas de actualización; no reemplaza el análisis bloqueante del pipeline. Las dependencias sin uso (CrewAI, LangChain, Flask y otras) se retiraron del entorno para reducir la superficie de dependencias; la aplicación usa Groq directamente.
 
@@ -111,26 +145,15 @@ Para ejecutar la auditoría local: `python scripts/audit_dependencies.py`. El id
 
 SonarQube se crea por ejecución, solo publica en loopback, cambia la contraseña inicial, analiza, espera el Quality Gate y elimina servidor y volúmenes al terminar. No requiere `SONAR_TOKEN` del equipo. La condición de seguridad usa todos los resultados de la ejecución, sin suprimir vulnerabilidades. El historial del servidor temporal no persiste: los reportes se conservan como artefactos de Actions.
 
-La imagen se etiqueta con `${{ github.sha }}` y lleva la etiqueta OCI `org.opencontainers.image.revision`. Los artefactos nuevos se llaman `01-Pruebas-y-seguridad`, `02-Graficos-y-metricas-locales` y `03-Kubernetes-graficos-logs-y-alertas`. Conservan las pruebas, métricas, logs y comprobaciones de cada entorno. Todos incluyen `ABRIR-RESUMEN.html` y `REVISION.json` para identificar el commit y la ejecución; las descargas de ejecuciones antiguas mantienen sus nombres originales. Esto vincula código, controles y despliegue de la misma ejecución. La imagen se carga directamente en kind con `kind load docker-image`. No se publica en un registry ni se crea un entorno productivo permanente. Compose se elimina antes de crear el clúster para liberar recursos y puertos; el clúster también se elimina al finalizar.
+La imagen se etiqueta con `${{ github.sha }}` y lleva la etiqueta OCI `org.opencontainers.image.revision`. Los artefactos nuevos se llaman `01-Pruebas-y-seguridad`, `02-Graficos-y-metricas-locales` y `03-Kubernetes-graficos-logs-y-alertas`. Conservan las pruebas, métricas, logs y comprobaciones de cada entorno. Todos incluyen `ABRIR-RESUMEN.html` y `REVISION.json` para identificar el commit y la ejecución; las descargas de ejecuciones antiguas mantienen sus nombres originales. Esto vincula código, controles y despliegue de la misma ejecución. La imagen se carga directamente en kind con `kind load docker-image`. Release publica la imagen por SHA en GHCR. Compose y kind se ejecutan en runners independientes y se eliminan al terminar sus respectivos jobs. Azure K3s permanece mientras la VM esté disponible.
 
 Para validar los servicios reales desde Actions, crea el secreto de repositorio `GROQ_API_KEY` (y opcionalmente `SERP_API_KEY`) en Settings → Secrets and variables → Actions. Ejecuta manualmente el workflow `ci.yml` con `live_validation=true`. La ejecución falla si falta la clave o fallan los servicios; no se omite silenciosamente esa comprobación. Los PR y el despliegue simulado estándar no reciben secretos ni dependen de servicios externos.
 
-Configura además una regla de protección para `main` y `develop` que exija PR y los checks del workflow antes del merge. El README describe esa política; su aplicación debe verificarse en Settings del repositorio, no se obtiene solo con este archivo.
+La protección de ramas es una medida adicional. Los gates del pipeline funcionan sin ella.
 
 Referencias: [Dependabot](https://docs.github.com/en/code-security/dependabot), [SonarQube](https://docs.sonarsource.com/sonarqube-server/), [pip-audit](https://github.com/pypa/pip-audit), [Docker Compose](https://docs.docker.com/compose/).
 
-## Evaluación Parcial 3: revisión de requisitos
-
-| Indicador de la pauta | Peso | Implementación y evidencia | Alcance o condición |
-|---|---:|---|---|
-| IE1: monitoreo, logs, uso, errores y disponibilidad | 20% | Prometheus por réplica, Blackbox Exporter, trazas JSONL y logs centralizados con Alloy/Loki | Los recursos medidos son del proceso Python; los registros se correlacionan por `trace_id` |
-| IE2: despliegue orquestado en nube | 20% | Dos pods y observabilidad desplegados automáticamente en Kubernetes kind en el runner cloud de GitHub Actions | Entorno académico efímero autorizado; confirmar con el docente si exige un clúster externo de un proveedor específico |
-| IE3: dashboard integrado al CI/CD | 10% | Grafana con cobertura, duración del despliegue, CPU, memoria, errores, P95, logs y alertas | Cobertura y tiempos proceden de reportes/relojes reales; la duración excluye el build de la imagen |
-| IE4: documentación y decisiones técnicas | 10% | Este README y `docs/evaluacion_3_observabilidad.md` explican integración, reproducción, trazabilidad y lectura operativa | El equipo debe revisar el material y elaborar sus justificaciones personales |
-| IE5: cumplimiento automatizado | 20% | pip-audit, SonarQube, cobertura mínima y gate que rechaza evidencia incompleta | La pauta permite estas herramientas; branch protection es una protección adicional, no una certificación obtenida por el código |
-| IE6: interrupción ante fallas críticas | 20% | `needs: quality`, pruebas negativas y workflow independiente con gate fallido y despliegue omitido | La demostración utiliza reportes sintéticos claramente identificados |
-
-Los seis indicadores tienen implementación y evidencias. Esto no garantiza una nota ni acredita por sí solo la entrega formal o las reflexiones individuales.
+## Monitoreo y ejecución local
 
 ### Monitoreo local con Docker Compose
 
@@ -174,18 +197,6 @@ Revisión del código en `3066ce4e418acadba033c4a2f36e9c8272f50f5e`:
 - Evidencia Kubernetes: dos exporters UP, gateway disponible, dashboard de 12 paneles y fuentes Prometheus/Loki; despliegue medido en 81 s, alerta recibida en 34,14 s y reposición del pod en 6,32 s. Son resultados de esa ejecución, no garantías de rendimiento.
 - [Demostración de bloqueo](https://github.com/iaketo/ia-components-devops/actions/runs/44832290459): el gate termina con `failure` y el job dependiente con `skipped`, resultado esperado de ese workflow de prueba.
 - En esta revisión se repitieron las 38 pruebas localmente con 94,67% de cobertura. La ejecución normal de CI simula los servicios externos; el smoke real de catálogo, embeddings y Groq se validó por separado usando `GROQ_MODEL=openai/gpt-oss-120b`.
-
-### Aportes del segundo integrante y cierre de entrega
-
-El segundo integrante puede realizar aportes verificables sobre la implementación existente:
-
-1. Ejecutar y documentar los escenarios de bloqueo `coverage` y `sonar` de `blocking-demo.yml`, conservando los enlaces y reportes de cada ejecución.
-2. Obtener capturas de Grafana/Prometheus/Loki durante una ejecución del laboratorio, explicar las métricas observadas y relacionar un `trace_id` con los logs de su pod.
-3. Reproducir el despliegue Kubernetes, revisar sus recursos/sondas y registrar el ensayo de caída y recuperación.
-4. Revisar los cambios del compañero mediante Pull Request, con observaciones y validación propia.
-5. Redactar su reflexión individual sobre el aprendizaje y su contribución a EV3, sin apoyo de IA. Cada integrante debe hacer la suya.
-
-Antes de entregar: completar las reflexiones específicas de EV3 y conclusiones propias, revisar la declaración de IA, confirmar el alcance cloud con el docente y subir el enlace del repositorio a AVA/enviarlo por correo según la pauta. Las reflexiones existentes al final de este README se conservan intactas; su contenido actual se centra en GitFlow y no reemplaza automáticamente las reflexiones de esta evaluación.
 
 ## Estrategia de ramificación: GitFlow
 
@@ -242,14 +253,12 @@ El archivo `.github/workflows/ci.yml` automatiza:
 
 Las etapas adicionales de seguridad, Docker, despliegue y evidencias se describen arriba y están implementadas en el mismo workflow.
 
-## Uso de Inteligencia Artificial
+## Uso de inteligencia artificial
 
-Se utilizó Claude (Anthropic) como apoyo para resolver errores de configuración del pipeline de CI/CD, corregir dependencias en `requirements.txt`, y documentar las convenciones del proyecto. Las decisiones de diseño y las conclusiones individuales fueron elaboradas por los propios integrantes.
+Claude (Anthropic), Codex y ChatGPT (OpenAI) se usaron como apoyo en la configuración del CI/CD, código, pruebas, evidencias y documentación. Las reflexiones y justificaciones personales deben ser redactadas por los integrantes. [Orientación Duoc UC](https://bibliotecas.duoc.cl/ia).
 
-En esta actualización se utilizó Codex (OpenAI) para revisar la pauta, implementar configuración CI/CD, realizar pruebas, correcciones y documentación operativa, y ejecutar validaciones locales.
+## Reflexiones individuales
 
-
-##Reflexiones##
 [Nicolás Troncoso]
 
 > Borrador de apoyo generado con IA. Nicolás debe revisarlo, ajustarlo a su experiencia y redactar su versión personal antes de la entrega, según la pauta.
@@ -263,10 +272,3 @@ En la EV3, el proyecto incorporó observabilidad para revisar el comportamiento 
 
 [Álvaro Eyzaguirre]
 Durante el desarrollo del proyecto pude aprender y aplicar GitFlow para organizar el trabajo con mi compañero. Lo que más me gustó fue la forma en que se puede revisar y aprobar el código de otra persona antes de integrarlo, ya que permite tener un mayor control sobre los cambios realizados. Esta experiencia me ayudó a entender mejor cómo GitFlow facilita el trabajo colaborativo y la integración del código entre los integrantes del equipo.
-
-
-## Evaluación Parcial 3
-
-Se extendió el CI/CD de EP2 con Prometheus, Grafana, métricas por réplica, sonda de disponibilidad, métricas reales de cobertura/despliegue y pruebas negativas del bloqueo de cumplimiento. La configuración básica de Compose sigue disponible; el stack de monitoreo se activa con `-f docker-compose.yml -f docker-compose.monitoring.yml`. El workflow usa ambos archivos y conserva los gates obligatorios antes del despliegue.
-
-Consultar [procedimiento, matriz ponderada y pendientes de EP3](docs/evaluacion_3_observabilidad.md). La EV3 completa añade Kubernetes real con kind en el runner cloud efímero autorizado, logs centralizados con Loki/Alloy, Alertmanager, ensayo de caída y reposición de pods. Se reutiliza la misma imagen validada; `blocking-demo.yml` demuestra el bloqueo entre jobs en una rama independiente. Además del clúster temporal de CI, existe una VM Ubuntu en Azure (West US 2) con K3s, Caddy HTTPS y observabilidad. El primer despliegue en Azure se realizó manualmente con la imagen aprobada de GHCR; la automatización del job 10 está pendiente de habilitar y verificar.

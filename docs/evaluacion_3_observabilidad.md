@@ -6,36 +6,96 @@ El [índice de servicios y paneles](../monitoring/README.md) reúne los accesos 
 
 ## Alcance y pauta
 
-Base revisada: `main`, commit `5409e88` (EP3 parcial sobre EP2 fusionada). Se conservan los tests funcionales, cobertura mínima de 80%, auditoría completa de dependencias, SonarQube temporal, imagen por SHA, dos réplicas, gateway y smoke tests. Se extiende ese pipeline; no se reemplaza.
+Base técnica verificada: `main`, commit `ce9ab897dd17ee2e576d99c3b1437c03b99e327b`, [ejecución #61](https://github.com/iaketo/ia-components-devops/actions/runs/46177433590). Se conserva el alcance funcional, cobertura mínima del 80%, auditoría, SonarQube y dos réplicas.
 
-El alcance ahora cubre los seis indicadores. El CI utiliza Kubernetes kind en una VM cloud efímera de GitHub Actions. Adicionalmente, se implementó K3s en una VM Ubuntu de Azure (West US 2) con HTTPS y observabilidad persistente. El primer despliegue Azure fue manual desde la imagen validada; la automatización del job 10 debe verificarse antes de declararla operativa. La calificación corresponde al docente; esta descripción distingue despliegue académico verificado de operación productiva continua.
+CI usa kind temporal. Azure ejecuta K3s con la imagen aprobada; es una VM de demostración, no un clúster de alta disponibilidad.
 
 | Indicador | Peso | Implementación/evidencia |
 |---|---:|---|
 | IE1: monitoreo y logs | 20% | Prometheus por réplica, sonda HTTP, métricas del proceso y agente; Alloy recoge stdout de ambos pods y Loki centraliza logs correlacionados por `trace_id` |
-| IE2: orquestación cloud | 20% | El runner cloud crea Kubernetes kind, carga la imagen del mismo SHA, aplica manifiestos y ConfigMaps, espera readiness y verifica ambos pods, monitoreo y recuperación |
+| IE2: orquestación cloud | 20% | kind automatizado en CI; K3s en VM Azure con HTTPS, misma imagen por digest y monitoreo verificado |
 | IE3: dashboard CI/CD | 10% | Grafana provisionado con cobertura, despliegue, CPU, memoria, errores, P95, logs y alertas; métricas CI provienen de cobertura y tiempos reales |
 | IE4: documentación | 10% | Este procedimiento y el mapa operativo del pipeline, métricas y evidencias; las reflexiones personales corresponden al equipo |
 | IE5: cumplimiento | 20% | Auditoría completa pip-audit, SonarQube, cobertura >=80%, gate que rechaza evidencia ausente/inválida y comprobaciones de contenedores Kubernetes restringidos |
-| IE6: bloqueo | 20% | `needs: quality` sin omitir errores; pruebas negativas y workflow dedicado que queda rojo intencionalmente y omite su job de despliegue |
+| IE6: bloqueo | 20% | Gates bloqueantes; fallo real de SonarQube en PR #24; demostración sintética complementaria |
 
 ## Flujo CI/CD y trazabilidad
 
-1. `quality` instala las dependencias CPU y ejecuta tests con cobertura y JUnit. `normalize_coverage.py` regenera el XML a partir de las mismas mediciones, con rutas relativas inequívocas para SonarQube y el mismo umbral >=80%; no altera líneas ejecutadas ni elimina archivos.
-2. Entre los tests, `tests/test_ep3.py` ejecuta el gate con evidencia sintética aprobada y seis variantes rechazadas: cobertura 79%, vulnerabilidad, SonarQube ERROR, paquete omitido, reporte ausente y JSON corrupto. Si el gate acepta un caso negativo, falla pytest y se bloquea el despliegue.
-3. La auditoría real de dependencias y SonarQube mantienen sus bloqueos originales. Después, `compliance_gate.py` verifica sus reportes reales junto con `coverage.xml`. Error de formato, ausencia de evidencia o incumplimiento devuelve 1. El reporte queda en `reports/compliance.json`.
-4. Se conserva `01-Pruebas-y-seguridad` incluso ante fallas. Incluye JUnit, cobertura, auditoría, SonarQube y `negative-gate-tests/*.json`. Los reportes de prueba negativa se separan de los de análisis real.
-5. `docker-deploy`, con `needs: quality`, descarga la cobertura de ese mismo workflow/commit. Valida Prometheus con `promtool`, construye la imagen por SHA y despliega dos réplicas, gateway y el complemento de monitoreo.
-6. El reloj comienza inmediatamente antes de `compose up`. Después de health y smoke de ambas réplicas, `ci_metrics.py` convierte la cobertura XML y los segundos transcurridos a formato Prometheus. La duración incluye el arranque del stack y los smoke tests; excluye construcción de imagen y validación externa opcional.
-7. `curl --fail` publica estas métricas en Pushgateway. `check_monitoring.py` exige dos targets de aplicación UP, sonda HTTP exitosa, cobertura >=80 y duración válida consultando Prometheus; Grafana debe responder y tener el dashboard provisionado. Cualquier fallo bloquea el job.
-8. `02-Graficos-y-metricas-locales` conserva la evidencia Compose. Ese stack se elimina antes de crear Kubernetes para liberar puertos y memoria.
-9. kind crea un clúster Kubernetes 1.34.0 en el mismo runner cloud. `kind load docker-image` carga la imagen ya construida y verificada. No se reconstruye otro código para Kubernetes.
-10. `deploy_kubernetes.sh` aplica recursos y configuración, espera todos los despliegues y abre túneles locales de diagnóstico. La imagen se identifica por SHA; el Deployment registra esa revisión en una anotación. La aplicación no necesita acceso a la API de Kubernetes. Solo Alloy usa un ServiceAccount con permisos de lectura de pods/logs en el namespace.
-11. Los smoke tests se repiten dentro de ambos pods. La cobertura y el tiempo de despliegue Kubernetes se publican en su Pushgateway; `check_monitoring.py` verifica la recepción real por Prometheus.
-12. `check_kubernetes.py` exige contadores/histogramas, recursos y logs de ambos pods, dashboard y fuentes Prometheus/Loki. Escala el gateway a cero, comprueba sonda fallida, alerta crítica y recepción en Alertmanager; luego restaura el gateway. Elimina un pod de aplicación y exige su reemplazo por uno con otro UID, dos pods listos y dos exporters UP.
-13. `03-Kubernetes-graficos-logs-y-alertas` conserva recursos, versión del clúster, eventos, logs y `runtime-verification.json`, incluidos tiempos observados y entorno de ejecución. El clúster se elimina incluso si una comprobación falla.
+```mermaid
+flowchart TD
+    V[01 Validate] --> T[02 Tests and Coverage]
+    T --> S[03 Security Audit]
+    T --> Q[04 SonarQube]
+    S --> G[05 Quality Gate]
+    Q --> G
+    T --> G
+    G --> B[06 Build Docker]
+    B --> I[07 Integration Tests and Agent]
+    B --> K[08 Kubernetes and Observability]
+    I --> R[09 Release GHCR]
+    K --> R
+    R -. Job 10 condicionado .-> D[10 Deploy Azure K3s]
+    R --> M[Invocación manual verificada del script]
+    M --> A[Azure K3s]
+```
 
-No se suprimen vulnerabilidades ni se baja la cobertura. SonarQube sigue bloqueando vulnerabilidades y violaciones críticas/blocker. Los controles protegen este pipeline; impedir pushes directos o merges sin checks requiere reglas de GitHub adicionales, pendientes de configuración del equipo.
+| Job | Responsabilidad y resultado esperado |
+|---|---|
+| 01 Validate | Valida configuración y reglas Prometheus con promtool y configuración Compose. |
+| 02 Tests and Coverage | Pytest, JUnit, cobertura mínima del 80%, inventario exacto de dependencias y normalización del XML para SonarQube. |
+| 03 Security Audit | pip-audit sobre el inventario de Tests; rechaza vulnerabilidades o auditoría incompleta. |
+| 04 SonarQube | Servidor temporal, análisis de código y Quality Gate obligatorio. |
+| 05 Quality Gate | `compliance_gate.py` exige los reportes reales, cobertura válida, auditoría completa y SonarQube OK. Si falla no se construye la imagen. |
+| 06 Build Docker | Construye por SHA y audita las dependencias de la imagen AMD64. Exporta la imagen comprobada. |
+| 07 Integration Tests and Agent | Carga la imagen, despliega dos réplicas Compose, verifica gateway y smoke tests; publica métricas CI en Pushgateway y consulta Prometheus/Grafana. |
+| 08 Kubernetes and Observability | En un runner independiente crea kind, carga la misma imagen, verifica dos pods, métricas, logs, alerta y reposición de pod. El clúster se elimina al terminar. |
+| 09 Release | Solo en main, después de integración y Kubernetes, publica la imagen aprobada en GHCR y obtiene su digest. |
+| 10 Deploy Azure (K3s) | Etapa condicionada por configuración; no ejecutada en #61. El despliegue real se inició mediante el script con la imagen de Release. |
+
+Security Audit y SonarQube se ejecutan en paralelo, al igual que Integration y Kubernetes. Build depende de Quality Gate. Si falla un control obligatorio, no se construye la imagen. En #61 no se encontraron PNG automáticos en los paquetes descargados; se conservan los informes y registros de CI.
+
+`ci_metrics.py` toma la cobertura del XML y el tiempo medido del despliegue, sin incluir el build. Pushgateway publica estas métricas. `check_monitoring.py` comprueba las dos réplicas, el gateway, la cobertura y la duración. En kind, `check_kubernetes.py` prueba la caída del gateway, la alerta y el reemplazo de un pod.
+
+En el PR #24 (#54), SonarQube rechazó la regla `python:S3776` (complejidad 32, máximo 15). Build e integración quedaron omitidos. Se refactorizó la función y el CI pasó sin cambiar los controles. [Informe del fallo](evidencias/run-46177433590/pipeline/README.md).
+
+## Arquitectura tecnológica de Azure
+
+```mermaid
+flowchart TD
+    U[Usuario HTTPS] --> C[Caddy TLS y autenticación]
+    C --> N[Nginx Gateway]
+    N --> A[GM Components réplica 1]
+    N --> B[GM Components réplica 2]
+    A --> X[Catálogo externo / Groq]
+    B --> X
+    A --> P[Prometheus: métricas por proceso]
+    B --> P
+    N --> BB[Blackbox Exporter]
+    BB --> P
+    PG[Pushgateway: métricas CI] --> P
+    P --> AM[Alertmanager]
+    A --> AL[Alloy: logs de pods]
+    B --> AL
+    AL --> L[Loki]
+    P --> F[Grafana]
+    L --> F
+    subgraph Azure VM Ubuntu con K3s
+        N
+        A
+        B
+        P
+        BB
+        PG
+        AM
+        AL
+        L
+        F
+    end
+```
+
+La VM Ubuntu de West US 2 ejecuta K3s de un nodo. Caddy recibe HTTPS y Nginx distribuye las peticiones entre las dos réplicas. Prometheus recoge métricas, Alloy envía logs a Loki y Grafana consulta ambas fuentes. Alertmanager recibe las alertas de Prometheus. Los servicios de monitoreo se consultan por túnel. Prometheus, Loki y Grafana usan PVC; no hay alta disponibilidad entre nodos ni sesiones compartidas.
+
+El despliegue registró 10 pods Running, 94,67% de cobertura y 94 s de duración. [Registro de Azure](evidencias/run-46177433590/azure/README.md).
 
 ## Ejecutar y consultar
 
@@ -104,7 +164,7 @@ python -m pytest tests/test_ep3.py -v
 python scripts/compliance_gate.py
 ```
 
-`reports/negative-gate-tests/` muestra la salida 0 del caso sano y la salida 1 de los seis casos negativos. Son pruebas controladas, no evidencia de una vulnerabilidad real detectada. El JUnit documenta que las aserciones se ejecutaron. El workflow usa el mismo script de gate y no ejecuta `docker-deploy` si `quality` falla. Además, `.github/workflows/blocking-demo.yml` ejecuta el gate real en un job con evidencia sintética claramente marcada. Ese job debe fallar y su dependiente `deployment` debe quedar `skipped`. Se ejecuta en `verification/ep3-critical-block` o mediante `workflow_dispatch`; no introduce vulnerabilidades en la aplicación. Que esta demostración quede roja es el resultado esperado, separado del CI normal verde de `main`.
+`reports/negative-gate-tests/` muestra la salida 0 del caso sano y la salida 1 de los seis casos negativos. Son pruebas controladas, no evidencia de una vulnerabilidad real detectada. El JUnit documenta que las aserciones se ejecutaron. El workflow usa el mismo script de gate y no ejecuta `build` si `quality` falla. Además, `.github/workflows/blocking-demo.yml` ejecuta el gate real en un job con evidencia sintética claramente marcada. Ese job debe fallar y su dependiente `deployment` debe quedar `skipped`. Se ejecuta en `verification/ep3-critical-block` o mediante `workflow_dispatch`; no introduce vulnerabilidades en la aplicación. Que esta demostración quede roja es el resultado esperado, separado del CI normal verde de `main`.
 
 ```bash
 # Ejecución manual de la demostración en la rama de verificación:
@@ -134,17 +194,13 @@ Los Deployments usan readiness/liveness/startup probes, límites de CPU/memoria,
 
 ## Límites y validación
 
-- El clúster cloud es efímero y pertenece al runner de GitHub Actions, destino autorizado para esta entrega. No se crea infraestructura permanente ni se requieren cuentas de AWS/Azure/GCP.
-- Los archivos de trazas/memoria de cada pod y el historial interno de Prometheus/Loki no sobreviven al clúster; los artefactos conservan evidencia de auditoría. Producción continua requeriría volúmenes persistentes, respaldos y retención externa.
+- kind es temporal. Azure K3s permanece mientras la VM esté encendida. El job 10 no se ejecutó en #61; se usó el script manualmente.
+- En kind, las trazas/memoria de pods y el historial interno desaparecen al eliminar el clúster; los artefactos conservan evidencia. Azure usa PVC para Prometheus, Loki y Grafana; no se acredita persistencia compartida de sesiones ni respaldos de producción.
 - La validación funcional de CI usa servicios externos simulados de manera explícita; FAISS, memoria, aplicación, contenedores, Kubernetes, métricas y logs son reales. La opción `live_validation` previa se conserva para exigir catálogo/embeddings/Groq reales cuando se proporcione el secreto correspondiente en Actions.
 - También pasó el smoke local con catálogo, embeddings y Groq reales, usando `GROQ_MODEL=openai/gpt-oss-120b`. Se verificaron FAISS, análisis, caché, chat y cinco páginas. `GROQ_MODEL` es un identificador de modelo; `GROQ_API_KEY` es la credencial. El código rechaza una clave colocada en la variable de modelo sin mostrar su contenido.
 - No se configuraron reglas remotas de branch protection ni se declara certificación normativa. El cumplimiento de esta evaluación se implementa mediante scripts y gates automatizados; las conclusiones/reflexiones individuales deben escribirlas los integrantes.
 - Validación local: 38 pruebas aprobadas, cobertura 94,67%, análisis de configuración y auditoría de dependencias. El resultado definitivo del despliegue corresponde al workflow del commit publicado. Revisar los artefactos `01-Pruebas-y-seguridad`, `02-Graficos-y-metricas-locales`, `03-Kubernetes-graficos-logs-y-alertas` y el workflow negativo independiente; un pipeline anterior verde no valida estos cambios.
 
-## Declaración de IA
+## Uso de IA
 
-Se utilizó Codex (OpenAI) para revisar el código y la pauta, implementar la instrumentación, configuración, scripts y pruebas, y preparar documentación operativa. El equipo debe revisar y validar este material antes de entregarlo. No se generaron conclusiones, justificaciones técnicas personales ni reflexiones individuales; las existentes no se modifican. Referencia: [Uso de IA, Bibliotecas Duoc UC](https://bibliotecas.duoc.cl/ia).
-
-## Actualización de evidencias EV3
-
-[Índice de evidencias por indicador](evidencias/README.md). El workflow actual separa validación, pruebas, auditoría, SonarQube, Quality Gate, build, integración, Kubernetes, release y deploy Azure. Las capturas de los entornos temporales se generan antes de su limpieza; no son evidencias de tráfico Azure. Los informes indican el commit y la ejecución original.
+Codex y ChatGPT (OpenAI) se usaron como apoyo en la revisión de la pauta, código, scripts, pruebas, evidencias y documentación. Las reflexiones y justificaciones personales quedan a cargo de cada integrante. Referencia: [Uso de IA en Duoc UC](https://bibliotecas.duoc.cl/ia).
