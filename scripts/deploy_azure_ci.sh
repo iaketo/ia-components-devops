@@ -26,7 +26,14 @@ base64 -w 76 "$work/bundle.tar.gz" > "$work/bundle.b64"
   printf '%s\n' 'GM_BUNDLE_END' 'tar -xzf bundle.tar.gz'
   printf 'export APP_IMAGE=%s VCS_REF=%s\n' "$APP_IMAGE" "$GITHUB_SHA"
   cat <<'REMOTE'
-bash scripts/deploy_azure.sh
+# Keep the successful response compact: Action Run Command limits returned output.
+if ! bash scripts/deploy_azure.sh > deployment-full.log 2>&1; then
+  echo 'Deployment failed inside Azure VM' >&2
+  tail -c 2400 deployment-full.log >&2
+  exit 1
+fi
+grep -Fx "Verified revision: $VCS_REF" deployment-full.log
+grep -Fx "Verified image: $APP_IMAGE" deployment-full.log
 # Read the actual Deployment, not only the script's printed revision.
 k3s kubectl -n gmcomponents get deployment gmcomponents -o json | python3 -c 'import os,json,sys; d=json.load(sys.stdin); t=d["spec"]["template"]; assert t["metadata"]["annotations"]["org.opencontainers.image.revision"]==os.environ["VCS_REF"]; assert next(c["image"] for c in t["spec"]["containers"] if c["name"]=="app")==os.environ["APP_IMAGE"]; assert d["status"]["readyReplicas"]==2'
 printf '\nMonitoring evidence: '
@@ -39,10 +46,18 @@ REMOTE
 test "$(wc -c < "$work/remote.sh")" -lt 100000
 bash -n "$work/remote.sh"
 printf 'Run: %s\nCommit: %s\nImage: %s\nURL: %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$APP_IMAGE" "$DEMO_URL" > reports/azure/release.txt
+echo "Invoking Azure Run Command for commit $GITHUB_SHA"
 az vm run-command invoke --ids "$AZURE_VM_ID" --command-id RunShellScript --scripts "@$work/remote.sh" --only-show-errors --output json > reports/azure/run-command.json
 # Azure can report a successful API call even when the guest script failed.
 # Require both actual revision/digest verification and a run-specific final marker.
-jq -er '[.value[] | select(.code | startswith("ComponentStatus/StdOut")) | .message] | join("\n") | select(length > 0)' reports/azure/run-command.json | tee reports/azure/deployment.log
+echo 'Azure Run Command returned; checking guest stdout'
+# Support both separate stdout status and the combined Azure response.
+# Never accept success markers from stderr or the status description.
+if ! jq -er '[.value[] | if (.code | startswith("ComponentStatus/StdOut")) then .message elif (.code | startswith("ProvisioningState/")) then (.message | split("\n[stdout]\n") | .[1] // "" | split("\n[stderr]") | .[0]) else empty end] | join("\n") | select(length > 0)' reports/azure/run-command.json | tee reports/azure/deployment.log; then
+  echo 'No guest stdout found. Inspect run-command.json in 06-Despliegue-Azure.' >&2
+  jq -r '.value[]? | .code' reports/azure/run-command.json >&2 || true
+  exit 1
+fi
 grep -Fx "Verified revision: $GITHUB_SHA" reports/azure/deployment.log
 grep -Fx "Verified image: $APP_IMAGE" reports/azure/deployment.log
 grep -Fx "AZURE_DEPLOY_VERIFIED:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_SHA" reports/azure/deployment.log
