@@ -26,17 +26,16 @@ def fmt(value):
     return str(value).replace('|', r'\|').replace('\n', ' ')
 
 
-def write_report(kind, output, revision):
-    output = Path(output)
-    rows = []
-    def add(name, value):
-        rows.append((name, value))
+def coverage_rows(output, add):
     coverage = output / 'coverage.xml'
     if coverage.is_file():
         try:
             add('Cobertura (%)', float(ET.parse(coverage).getroot().attrib['line-rate']) * 100)
         except (OSError, ValueError, KeyError, ET.ParseError):
             add('Cobertura (%)', None)
+
+
+def test_rows(output, add):
     tests = output / 'tests.xml'
     if tests.is_file():
         try:
@@ -46,12 +45,18 @@ def write_report(kind, output, revision):
             add('Casos de prueba', len(cases))
         except (OSError, ET.ParseError):
             add('Casos de prueba', None)
+
+
+def audit_rows(output, add):
     audit = load(output / 'dependency-audit.json')
     if isinstance(audit, dict) and isinstance(audit.get('dependencies'), list):
         deps = audit['dependencies']
         add('Dependencias en auditoría', len(deps))
         add('Dependencias omitidas', sum(bool(d.get('skip_reason')) for d in deps))
         add('Vulnerabilidades registradas', sum(len(d.get('vulns', [])) for d in deps))
+
+
+def quality_rows(output, add):
     sonar = load(output / 'sonarqube.json')
     if sonar:
         add('SonarQube Quality Gate', sonar.get('projectStatus', {}).get('status'))
@@ -60,10 +65,16 @@ def write_report(kind, output, revision):
         add('Cumplimiento aprobado', compliance.get('passed'))
         for key, value in sorted(compliance.get('checks', {}).items()):
             add(key, value)
+
+
+def monitoring_rows(output, add):
     mon = load(output / 'monitoring.json')
     for key, label in [('replicas_up', 'Réplicas UP (1 = disponible)'), ('gateway_probe_success', 'Sonda HTTP'), ('coverage_percent', 'Cobertura CI (%)'), ('deployment_seconds', 'Duración de despliegue (s)')]:
         if key in mon:
             add(label, mon[key])
+
+
+def runtime_rows(output, add):
     runtime = load(output / 'runtime-verification.json')
     if runtime:
         add('Verificación de Kubernetes aprobada', runtime.get('passed'))
@@ -78,17 +89,36 @@ def write_report(kind, output, revision):
         add('Gateway recuperado', runtime.get('outage', {}).get('recovered'))
         add('Reposición de pod (s)', runtime.get('self_healing', {}).get('recovered_seconds'))
         add('Pods listos tras reposición', len(runtime.get('self_healing', {}).get('ready_pods', [])))
+
+
+def resource_rows(output, add):
     resources = load(output / 'resources.json')
     if resources:
         pods = [x for x in resources.get('items', []) if x.get('kind') == 'Pod']
         add('Pods observados', len(pods))
         add('Pods Running', sum(p.get('status', {}).get('phase') == 'Running' for p in pods))
         add('Pods Ready', sum(any(c.get('type') == 'Ready' and c.get('status') == 'True' for c in p.get('status', {}).get('conditions', [])) for p in pods))
+
+
+def target_rows(output, add):
     targets = load(output / 'prometheus-targets.json')
     if isinstance(targets, list):
         counts = Counter((x.get('job'), x.get('health')) for x in targets)
         for (job, health), count in sorted(counts.items(), key=lambda x: str(x[0])):
             add(f'Target {job} ({health})', count)
+
+
+def write_report(kind, output, revision):
+    output = Path(output)
+    rows = []
+
+    def add(name, value):
+        rows.append((name, value))
+
+    for collect in (coverage_rows, test_rows, audit_rows, quality_rows,
+                    monitoring_rows, runtime_rows, resource_rows, target_rows):
+        collect(output, add)
+
     lines = [f'# Evidencia: {revision["package"]}', '', f'- Commit: `{revision["commit"]}`', f'- Rama: `{revision["branch"]}`', f'- [Ejecución original]({revision["run_url"]})', '',
              'Resultados observados en los archivos de esta ejecución. Los valores ausentes no se consideran aprobados.', '']
     if kind in ('compose', 'kubernetes'):
