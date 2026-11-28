@@ -53,6 +53,13 @@ FILES = {
     "application.log": "Logs de la aplicación por pod",
     "alloy.log": "Logs del recolector Alloy",
     "loki.log": "Logs del servicio de registros Loki",
+    "EVIDENCIA.md": "Informe de resultados y capturas",
+    "grafana-dashboard.png": "Captura de Grafana",
+    "grafana-recursos.png": "Captura de recursos",
+    "grafana-errores.png": "Captura de errores",
+    "grafana-logs.png": "Captura de logs",
+    "prometheus-targets.png": "Captura de targets de Prometheus",
+    "prometheus-targets.json": "Estado de targets de Prometheus",
     "fixture-metadata.json": "Identificación de datos sintéticos de demostración",
 }
 SELECTION = {
@@ -118,6 +125,11 @@ def metric_rows(output):
 
 
 def copy_reports(kind, source, output, coverage):
+    if kind in (COMPOSE, KUBERNETES):
+        for name in ("grafana-dashboard.png", "grafana-recursos.png", "grafana-errores.png",
+                     "grafana-logs.png", "prometheus-targets.png", "prometheus-targets.json"):
+            if (source / name).is_file():
+                shutil.copyfile(source / name, output / name)
     for name in SELECTION[kind]:
         origin = coverage if name == COVERAGE_REPORT and coverage is not None else source / name
         if origin.is_file():
@@ -165,6 +177,11 @@ def build_bundle(kind, source, output, coverage=None, environment=None):
     revision = {"package": PACKAGES[kind][0], "commit": environment.get("GITHUB_SHA", "local"),
                 "branch": environment.get("GITHUB_REF_NAME", "local"), "run_url": run_url}
     (output / "REVISION.json").write_text(json.dumps(revision, indent=2) + "\n", encoding="utf-8")
+    if __package__:
+        from .evidence_report import write_report
+    else:
+        from evidence_report import write_report
+    write_report(kind, output, revision)
     (output / "ABRIR-RESUMEN.html").write_text(render_index(kind, output, revision), encoding="utf-8")
     summary = environment.get("GITHUB_STEP_SUMMARY")
     if summary:

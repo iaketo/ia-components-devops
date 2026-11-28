@@ -8,7 +8,7 @@ El [índice de servicios y paneles](../monitoring/README.md) reúne los accesos 
 
 Base revisada: `main`, commit `5409e88` (EP3 parcial sobre EP2 fusionada). Se conservan los tests funcionales, cobertura mínima de 80%, auditoría completa de dependencias, SonarQube temporal, imagen por SHA, dos réplicas, gateway y smoke tests. Se extiende ese pipeline; no se reemplaza.
 
-El alcance ahora cubre los seis indicadores. El destino autorizado es Kubernetes real con kind en una VM cloud efímera de GitHub Actions. No es EKS/GKE/AKS ni infraestructura permanente. La calificación corresponde al docente; esta descripción distingue despliegue académico verificado de operación productiva continua.
+El alcance ahora cubre los seis indicadores. El CI utiliza Kubernetes kind en una VM cloud efímera de GitHub Actions. Adicionalmente, se implementó K3s en una VM Ubuntu de Azure (West US 2) con HTTPS y observabilidad persistente. El primer despliegue Azure fue manual desde la imagen validada; la automatización del job 10 debe verificarse antes de declararla operativa. La calificación corresponde al docente; esta descripción distingue despliegue académico verificado de operación productiva continua.
 
 | Indicador | Peso | Implementación/evidencia |
 |---|---:|---|
@@ -144,3 +144,7 @@ Los Deployments usan readiness/liveness/startup probes, límites de CPU/memoria,
 ## Declaración de IA
 
 Se utilizó Codex (OpenAI) para revisar el código y la pauta, implementar la instrumentación, configuración, scripts y pruebas, y preparar documentación operativa. El equipo debe revisar y validar este material antes de entregarlo. No se generaron conclusiones, justificaciones técnicas personales ni reflexiones individuales; las existentes no se modifican. Referencia: [Uso de IA, Bibliotecas Duoc UC](https://bibliotecas.duoc.cl/ia).
+
+## Actualización de evidencias EV3
+
+[Índice de evidencias por indicador](evidencias/README.md). El workflow actual separa validación, pruebas, auditoría, SonarQube, Quality Gate, build, integración, Kubernetes, release y deploy Azure. Las capturas de los entornos temporales se generan antes de su limpieza; no son evidencias de tráfico Azure. Los informes indican el commit y la ejecución original.
