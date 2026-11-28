@@ -10,7 +10,7 @@ from evidence_report import write_report
 
 REPO = 'iaketo/ia-components-devops'
 PACKAGES = {'01-Pruebas-y-seguridad': 'quality', '02-Graficos-y-metricas-locales': 'compose', '03-Kubernetes-graficos-logs-y-alertas': 'kubernetes'}
-IMAGES = {'grafana-dashboard.png', 'grafana-recursos.png', 'grafana-errores.png', 'grafana-logs.png', 'prometheus-targets.png'}
+IMAGES = {'grafana-dashboard.png', 'grafana-recursos.png', 'grafana-errores.png', 'grafana-logs.png', 'prometheus-targets.png', 'ci-metricas-api.png', 'ci-targets-api.png'}
 
 def gh(*args):
     return subprocess.check_output(['gh', *args, '--repo', REPO], text=True)

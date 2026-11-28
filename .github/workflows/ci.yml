@@ -271,9 +271,8 @@ jobs:
         python scripts/check_monitoring.py
         curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health > reports/grafana-health.json
         curl --fail --silent http://127.0.0.1:3000/api/dashboards/uid/gmcomponents-ep3 > reports/grafana-dashboard.json
-    - name: Capturar Grafana y Prometheus del entorno CI
+    - name: Generar evidencia visual CI y capturas nativas opcionales
       if: success()
-      continue-on-error: true
       timeout-minutes: 10
       run: |
         set -euo pipefail
@@ -367,9 +366,8 @@ jobs:
     - name: Recoger evidencia Kubernetes del commit
       if: always()
       run: bash scripts/collect_kubernetes.sh
-    - name: Capturar Grafana y Prometheus del entorno CI
+    - name: Generar evidencia visual CI y capturas nativas opcionales
       if: success()
-      continue-on-error: true
       timeout-minutes: 10
       run: |
         set -euo pipefail
