@@ -53,6 +53,10 @@ FILES = {
     "application.log": "Logs de la aplicación por pod",
     "alloy.log": "Logs del recolector Alloy",
     "loki.log": "Logs del servicio de registros Loki",
+    "ci-metricas-api.png": "Informe visual de métricas desde la API de Prometheus",
+    "ci-targets-api.png": "Informe visual de targets desde la API de Prometheus",
+    "ci-visual-api.json": "Muestras y consultas originales del informe visual",
+    "capture-diagnostics.json": "Estado de las capturas nativas (independiente del informe API)",
     "EVIDENCIA.md": "Informe de resultados y capturas",
     "grafana-dashboard.png": "Captura de Grafana",
     "grafana-recursos.png": "Captura de recursos",
@@ -127,7 +131,8 @@ def metric_rows(output):
 def copy_reports(kind, source, output, coverage):
     if kind in (COMPOSE, KUBERNETES):
         for name in ("grafana-dashboard.png", "grafana-recursos.png", "grafana-errores.png",
-                     "grafana-logs.png", "prometheus-targets.png", "prometheus-targets.json"):
+                     "grafana-logs.png", "prometheus-targets.png", "prometheus-targets.json",
+                     "ci-metricas-api.png", "ci-targets-api.png", "ci-visual-api.json", "capture-diagnostics.json"):
             if (source / name).is_file():
                 shutil.copyfile(source / name, output / name)
     for name in SELECTION[kind]:

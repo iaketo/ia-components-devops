@@ -126,7 +126,7 @@ def write_report(kind, output, revision):
     if kind == 'blocking':
         lines += ['Demostración controlada con evidencia sintética; se espera el rechazo.', '']
     lines += ['| Comprobación | Resultado |', '|---|---|'] + [f'| {fmt(k)} | {fmt(v)} |' for k, v in rows]
-    lines += ['', '## Capturas reales de la ejecución', '']
+    lines += ['', '## Evidencia visual de la ejecución', '', 'Los archivos ci-*-api.png son informes de consultas reales de Prometheus; no son capturas nativas de Grafana. Los demás PNG conservan su origen.', '']
     images = sorted(output.glob('*.png'))
     if not images:
         lines += ['No hay capturas disponibles en este paquete. Consultar la ejecución original.']
