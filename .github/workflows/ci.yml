@@ -441,54 +441,33 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      id-token: write
     needs: release
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DEPLOY_ENABLED
-      == 'true'
-    environment:
-      name: production-demo
-      url: ${{ vars.DEMO_URL }}
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DEPLOY_ENABLED == 'true'
     concurrency:
       group: gmcomponents-production-demo
       cancel-in-progress: false
     steps:
     - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
     - name: Recuperar 01-Pruebas-y-seguridad
       uses: actions/download-artifact@v4
       with:
         name: 01-Pruebas-y-seguridad
         path: quality-evidence
-    - name: Deploy Azure and verify HTTPS
+    - name: Autenticacion OIDC en Azure
+      uses: azure/login@v2
+      with:
+        client-id: ${{ vars.EV3_AZURE_CLIENT_ID }}
+        tenant-id: ${{ vars.EV3_AZURE_TENANT_ID }}
+        subscription-id: ${{ vars.EV3_AZURE_SUBSCRIPTION_ID }}
+    - name: Desplegar imagen aprobada y verificar HTTPS
       env:
-        AZURE_HOST: ${{ secrets.AZURE_HOST }}
-        AZURE_SSH_KEY: ${{ secrets.AZURE_SSH_KEY }}
-        AZURE_KNOWN_HOSTS: ${{ secrets.AZURE_KNOWN_HOSTS }}
-        DEMO_URL: ${{ vars.DEMO_URL }}
         APP_IMAGE: ${{ needs.release.outputs.image }}
-      run: |-
-        set -euo pipefail
-        [[ "$AZURE_HOST" =~ ^[0-9.]+$ ]]
-        [[ "$APP_IMAGE" =~ ^ghcr\.io/iaketo/ia-components-devops@sha256:[a-f0-9]{64}$ ]]
-        [[ "$DEMO_URL" == https://* ]]
-        umask 077
-        key="$RUNNER_TEMP/azure-key"
-        known="$RUNNER_TEMP/azure-known-hosts"
-        printf '%s\n' "$AZURE_SSH_KEY" | tr -d '\r' > "$key"
-        printf '%s\n' "$AZURE_KNOWN_HOSTS" | tr -d '\r' > "$known"
-        trap 'rm -f "$key" "$known"' EXIT
-        ssh_args=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" -o BatchMode=yes -o ConnectTimeout=15)
-        remote="azureuser@$AZURE_HOST"
-        work=$(ssh "${ssh_args[@]}" "$remote" 'mktemp -d /tmp/gmcomponents-deploy.XXXXXXXX')
-        [[ "$work" =~ ^/tmp/gmcomponents-deploy\.[A-Za-z0-9]+$ ]]
-        trap 'ssh "${ssh_args[@]}" "$remote" "sudo rm -rf -- $work" || true; rm -f "$key" "$known"' EXIT
-        cp quality-evidence/coverage.xml coverage.xml
-        tar -czf "$RUNNER_TEMP/azure-deploy.tar.gz" deploy/kubernetes monitoring scripts/deploy_azure.sh scripts/ci_metrics.py scripts/check_monitoring.py coverage.xml
-        scp "${ssh_args[@]}" "$RUNNER_TEMP/azure-deploy.tar.gz" "$remote:$work/bundle.tar.gz"
-        mkdir -p reports/azure
-        ssh "${ssh_args[@]}" "$remote" "cd $work && tar -xzf bundle.tar.gz && sudo env APP_IMAGE=$APP_IMAGE VCS_REF=$GITHUB_SHA bash scripts/deploy_azure.sh" | tee reports/azure/deployment.log
-        curl -fsS --max-time 15 --retry 18 --retry-delay 10 --retry-all-errors "${DEMO_URL%/}/_stcore/health" | tee reports/azure/public-health.txt
-        test "$(curl --max-time 15 -sS -o /dev/null -w '%{http_code}' "${DEMO_URL%/}/")" = 401
-        printf 'URL: %s\nSHA: %s\nImage: %s\n' "$DEMO_URL" "$GITHUB_SHA" "$APP_IMAGE" | tee reports/azure/release.txt
-        printf '\n### Azure deployment\n- URL: %s\n- Image: `%s`\n' "$DEMO_URL" "$APP_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+        AZURE_VM_ID: ${{ vars.EV3_AZURE_VM_ID }}
+        DEMO_URL: https://gmcomponents-1cca08c0d2.westus2.cloudapp.azure.com
+      run: bash scripts/deploy_azure_ci.sh
     - name: Guardar 06-Despliegue-Azure
       uses: actions/upload-artifact@v4
       with:
