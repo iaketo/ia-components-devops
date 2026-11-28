@@ -271,6 +271,16 @@ jobs:
         python scripts/check_monitoring.py
         curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health > reports/grafana-health.json
         curl --fail --silent http://127.0.0.1:3000/api/dashboards/uid/gmcomponents-ep3 > reports/grafana-dashboard.json
+    - name: Capturar Grafana y Prometheus del entorno CI
+      if: success()
+      continue-on-error: true
+      timeout-minutes: 10
+      run: |
+        set -euo pipefail
+        python -m venv "$RUNNER_TEMP/evidence-browser"
+        "$RUNNER_TEMP/evidence-browser/bin/python" -m pip install playwright==1.56.0
+        "$RUNNER_TEMP/evidence-browser/bin/python" -m playwright install --with-deps chromium
+        "$RUNNER_TEMP/evidence-browser/bin/python" scripts/evidence_capture.py --uid gmcomponents-ep3 --output reports
     - name: Validar servicios externos reales cuando se solicite
       if: github.event_name == 'workflow_dispatch' && inputs.live_validation
       env:
@@ -357,6 +367,16 @@ jobs:
     - name: Recoger evidencia Kubernetes del commit
       if: always()
       run: bash scripts/collect_kubernetes.sh
+    - name: Capturar Grafana y Prometheus del entorno CI
+      if: success()
+      continue-on-error: true
+      timeout-minutes: 10
+      run: |
+        set -euo pipefail
+        python -m venv "$RUNNER_TEMP/evidence-browser"
+        "$RUNNER_TEMP/evidence-browser/bin/python" -m pip install playwright==1.56.0
+        "$RUNNER_TEMP/evidence-browser/bin/python" -m playwright install --with-deps chromium
+        "$RUNNER_TEMP/evidence-browser/bin/python" scripts/evidence_capture.py --uid gmcomponents-kubernetes --output reports/kubernetes
     - name: Preparar resumen de Kubernetes, logs y alertas
       if: always()
       run: python scripts/package_reports.py --kind kubernetes --source reports/kubernetes --output reports/paquete-kubernetes

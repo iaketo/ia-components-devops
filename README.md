@@ -1,5 +1,8 @@
 # GM Components — DevOps, CI/CD y observabilidad (EV2 y EV3)
 
+**[ÍNDICE DE EVIDENCIAS EV3 — IE1 a IE6](docs/evidencias/README.md)**
+
+
 La aplicación Streamlit analiza compatibilidad de hardware usando el catálogo de GM Components, FAISS, embeddings y Groq. El pipeline prueba la aplicación, audita dependencias, analiza el código con SonarQube y verifica dos réplicas en Docker Compose. Después despliega la misma imagen en Kubernetes real con kind dentro de un runner cloud efímero de GitHub Actions, con métricas, logs centralizados, dashboards y pruebas controladas de recuperación.
 
 ## Acceso rápido: servicios y paneles
@@ -266,4 +269,4 @@ Durante el desarrollo del proyecto pude aprender y aplicar GitFlow para organiza
 
 Se extendió el CI/CD de EP2 con Prometheus, Grafana, métricas por réplica, sonda de disponibilidad, métricas reales de cobertura/despliegue y pruebas negativas del bloqueo de cumplimiento. La configuración básica de Compose sigue disponible; el stack de monitoreo se activa con `-f docker-compose.yml -f docker-compose.monitoring.yml`. El workflow usa ambos archivos y conserva los gates obligatorios antes del despliegue.
 
-Consultar [procedimiento, matriz ponderada y pendientes de EP3](docs/evaluacion_3_observabilidad.md). La EV3 completa añade Kubernetes real con kind en el runner cloud efímero autorizado, logs centralizados con Loki/Alloy, Alertmanager, ensayo de caída y reposición de pods. Se reutiliza la misma imagen validada; `blocking-demo.yml` demuestra el bloqueo entre jobs en una rama independiente. No se crea un clúster permanente de un proveedor externo.
+Consultar [procedimiento, matriz ponderada y pendientes de EP3](docs/evaluacion_3_observabilidad.md). La EV3 completa añade Kubernetes real con kind en el runner cloud efímero autorizado, logs centralizados con Loki/Alloy, Alertmanager, ensayo de caída y reposición de pods. Se reutiliza la misma imagen validada; `blocking-demo.yml` demuestra el bloqueo entre jobs en una rama independiente. Además del clúster temporal de CI, existe una VM Ubuntu en Azure (West US 2) con K3s, Caddy HTTPS y observabilidad. El primer despliegue en Azure se realizó manualmente con la imagen aprobada de GHCR; la automatización del job 10 está pendiente de habilitar y verificar.
