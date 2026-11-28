@@ -1,0 +1,12 @@
+{
+  "total": 1,
+  "issues": [
+    {
+      "rule": "python:S3776",
+      "severity": "CRITICAL",
+      "component": "ia-components-devops:scripts/evidence_report.py",
+      "line": 29,
+      "message": "Refactor this function to reduce its Cognitive Complexity from 32 to the 15 allowed."
+    }
+  ]
+}
