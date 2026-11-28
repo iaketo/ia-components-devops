@@ -260,9 +260,6 @@ Claude (Anthropic), Codex y ChatGPT (OpenAI) se usaron como apoyo en la configur
 ## Reflexiones individuales
 
 [Nicolás Troncoso]
-
-> Borrador de apoyo generado con IA. Nicolás debe revisarlo, ajustarlo a su experiencia y redactar su versión personal antes de la entrega, según la pauta.
-
 En la EV1, al principio me costó entender GitFlow, sobre todo diferenciar main de develop y saber desde qué rama debía crear cada tipo de trabajo, como una feature o un hotfix. Un momento que me ayudó a entenderlo fue resolver el conflicto de merge en requirements.txt: un hotfix mío y una actualización de mi compañero modificaban el mismo archivo y tuvimos que decidir qué versión debía quedar. Ese proceso relacionó el uso de ramas, los commits, los Pull Requests y la revisión de cambios con una situación concreta del proyecto.
 
 En la EV2, el trabajo avanzó desde la organización del código hacia su validación y despliegue automatizado. El pipeline de GitHub Actions incorporó pruebas con Pytest, cobertura mínima, auditoría de dependencias y análisis con SonarQube. Después se construyó una imagen Docker identificada por el commit y se desplegaron dos réplicas detrás de Nginx mediante Docker Compose, comprobadas con healthchecks y smoke tests. Lo importante de este recorrido es poder seguir un cambio desde el repositorio hasta una aplicación desplegada y reconocer que una falla de calidad o seguridad debe impedir que esa versión continúe al despliegue.
@@ -272,3 +269,4 @@ En la EV3, el proyecto incorporó observabilidad para revisar el comportamiento 
 
 [Álvaro Eyzaguirre]
 Durante el desarrollo del proyecto pude aprender y aplicar GitFlow para organizar el trabajo con mi compañero. Lo que más me gustó fue la forma en que se puede revisar y aprobar el código de otra persona antes de integrarlo, ya que permite tener un mayor control sobre los cambios realizados. Esta experiencia me ayudó a entender mejor cómo GitFlow facilita el trabajo colaborativo y la integración del código entre los integrantes del equipo.
+durante la ev3 logre hacer la conexion entre git y nube de azure, utilice k3s para la nube y obtuve el deploy final concreto que deseaba obtener, funcionando en base a pruebas de seguridad, luego sonarqube, docker, integracion y kubernetes con finalizacion en deploy por azure, el link para visualizar esta en este readme, considere que esta funcional ya que le integre la api key de groq para un funcionamiento optimo en sistema.
