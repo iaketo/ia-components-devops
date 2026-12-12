@@ -72,9 +72,41 @@ done
 # Check the exact image and each replica, not only the gateway.
 test "$(kubectl -n "$ns" get deploy gmcomponents -o jsonpath='{.spec.template.spec.containers[?(@.name=="app")].image}')" = "$APP_IMAGE"
 test "$(kubectl -n "$ns" get deploy gmcomponents -o jsonpath='{.status.readyReplicas}')" = 2
-for pod in $(kubectl -n "$ns" get pods -l app=gmcomponents -o jsonpath='{.items[*].metadata.name}'); do
-  kubectl -n "$ns" wait --for=condition=Ready pod/"$pod" --timeout=120s
-done
+# A completed rollout may still have old pods in Terminating.
+python3 - "$ns" <<'PYPODS'
+import json
+import os
+import subprocess
+import sys
+import time
+
+for attempt in range(12):
+    payload = json.loads(subprocess.check_output([
+        "kubectl", "-n", sys.argv[1], "get", "pods",
+        "-l", "app=gmcomponents", "-o", "json"
+    ], text=True))
+    active = [p for p in payload["items"] if not p["metadata"].get("deletionTimestamp")]
+    ready = []
+    for pod in active:
+        meta = pod["metadata"]
+        status = pod.get("status", {})
+        revision = meta.get("annotations", {}).get("org.opencontainers.image.revision")
+        image_ok = any(c["name"] == "app" and c["image"] == os.environ["APP_IMAGE"]
+                       for c in pod["spec"]["containers"])
+        container_ok = any(c["name"] == "app" and c.get("ready")
+                           for c in status.get("containerStatuses", []))
+        pod_ok = any(c["type"] == "Ready" and c["status"] == "True"
+                     for c in status.get("conditions", []))
+        if revision == os.environ["VCS_REF"] and image_ok and container_ok and pod_ok and status.get("phase") == "Running":
+            ready.append(meta["name"])
+    if len(active) == len(ready) == 2:
+        print("Verified active replicas:", ", ".join(ready), flush=True)
+        break
+    if attempt < 11:
+        time.sleep(5)
+else:
+    raise SystemExit("Expected two active Ready pods of the approved revision and image")
+PYPODS
 curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:30080/_stcore/health
 mkdir -p reports/azure
 python3 scripts/ci_metrics.py --coverage coverage.xml --deployment-seconds "$(( $(date +%s) - started ))" --output reports/azure/ci-metrics.prom
