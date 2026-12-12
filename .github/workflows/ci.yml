@@ -455,7 +455,7 @@ jobs:
         name: 01-Pruebas-y-seguridad
         path: quality-evidence
     - name: Autenticacion OIDC en Azure
-      uses: azure/login@v2
+      uses: azure/login@v3
       with:
         client-id: ${{ vars.EV3_AZURE_CLIENT_ID }}
         tenant-id: ${{ vars.EV3_AZURE_TENANT_ID }}
